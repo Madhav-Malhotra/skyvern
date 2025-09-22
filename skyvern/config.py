@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
 
 from skyvern import constants
 from skyvern.constants import SKYVERN_DIR
@@ -34,6 +35,7 @@ class Settings(BaseSettings):
     LONG_RUNNING_TASK_WARNING_RATIO: float = 0.95
     MAX_RETRIES_PER_STEP: int = 5
     DEBUG_MODE: bool = False
+    DATABASE_URL: str | None = None
     DATABASE_STRING: str = "postgresql+psycopg://skyvern@localhost/skyvern"
     DATABASE_STATEMENT_TIMEOUT_MS: int = 60000
     DISABLE_CONNECTION_POOL: bool = False
@@ -354,6 +356,26 @@ class Settings(BaseSettings):
 
     # script generation settings
     WORKFLOW_START_BLOCK_LABEL: str = "__start_block__"
+
+    @field_validator("DATABASE_STRING", mode="before")
+    @classmethod
+    def derive_database_string_from_url(cls, v, info):
+        """Auto-derive DATABASE_STRING from DATABASE_URL if available."""
+        # If DATABASE_STRING is explicitly set and not the default, use it
+        if v and v != "postgresql+psycopg://skyvern@localhost/skyvern":
+            return v
+
+        # Check if DATABASE_URL is provided
+        database_url = info.data.get("DATABASE_URL")
+        if database_url:
+            # Convert from postgresql:// to postgresql+psycopg:// format
+            if database_url.startswith("postgresql://"):
+                return database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+            elif database_url.startswith("postgres://"):
+                return database_url.replace("postgres://", "postgresql+psycopg://", 1)
+
+        # Return the original value if no conversion needed
+        return v
 
     def get_model_name_to_llm_key(self) -> dict[str, dict[str, str]]:
         """
